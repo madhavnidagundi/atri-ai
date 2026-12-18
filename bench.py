@@ -4,6 +4,7 @@ import json
 import time
 
 import numpy as np
+import psutil
 
 from runtime import load_variant, preprocess, get_param_count, MODEL_DIR
 
@@ -15,6 +16,9 @@ def get_peak_memory():
     if os.path.exists("/sys/fs/cgroup/memory/memory.max_usage_in_bytes"):
         with open("/sys/fs/cgroup/memory/memory.max_usage_in_bytes") as f:
             return int(f.read().strip()) / (1024 * 1024)
+    info = psutil.Process().memory_info()
+    if hasattr(info, "peak_wset"):
+        return info.peak_wset / (1024 * 1024)
     import resource
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 
@@ -24,6 +28,11 @@ def main():
         print("usage: python bench.py --variant V5")
         return
     variant = sys.argv[2]
+
+    try:
+        psutil.Process().cpu_affinity([0])
+    except Exception:
+        pass
 
     test_x = np.load(MODEL_DIR + "/data/test_x.npy", mmap_mode="r")
     test_y = np.load(MODEL_DIR + "/data/test_y.npy")

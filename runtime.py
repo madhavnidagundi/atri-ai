@@ -5,6 +5,8 @@ import onnxruntime as ort
 import joblib
 
 MODEL_DIR = os.environ.get("MODEL_DIR", "/models")
+if not os.path.exists(MODEL_DIR):
+    MODEL_DIR = "models"
 MEAN = np.array([0.4914, 0.4822, 0.4465], dtype=np.float32)
 STD = np.array([0.2470, 0.2435, 0.2616], dtype=np.float32)
 CLASSES = ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"]

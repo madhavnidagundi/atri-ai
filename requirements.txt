@@ -8,3 +8,6 @@ joblib
 pillow
 matplotlib
 pytest
+psutil
+fastapi
+uvicorn
