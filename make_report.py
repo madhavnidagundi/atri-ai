@@ -79,6 +79,21 @@ with open("metrics.json", "w") as f:
 
 
 rows = ["V0", "V1", "V2", "V3", "V4", "V5", "T1", "T2", "T3", "C1_0.80", "C1_0.90", "C1_0.95"]
+
+findings = {
+    "V0": "Best accuracy, but 44.7 MB and the slowest model, so it is far from the edge targets.",
+    "V1": "Toolkit INT8 makes the teacher 4x smaller and 3.7x faster with no accuracy loss.",
+    "V2": "The fixed 0.29M student is 39x smaller and 17x faster than V0 but loses 3.66 pp.",
+    "V3": "Distillation adds 0.60 pp over labels-only training at the same size and speed.",
+    "V4": "Removing half of the filters cuts params 4x and latency 3.4x for a 3.6 pp drop.",
+    "V5": "My INT8 meets the size, latency and memory targets and costs only 0.09 pp vs V4.",
+    "T1": "The raw-pixel tree is the fastest model but only copies the teacher on 30% of images.",
+    "T2": "Layer2 features push the tree to 52%, but the prefix makes it slower and bigger than V5.",
+    "T3": "Layer3 features reach 71.5%, still below V5 while being 148x bigger and 61x slower.",
+    "C1_0.80": "The tree answers 17% of images but its confident leaves are often wrong, so accuracy falls to 78.7%.",
+    "C1_0.90": "A stricter threshold sends fewer images to the tree (9%) and recovers accuracy to 82.1%.",
+    "C1_0.95": "Even at 0.95 the cascade is 3.4 pp below V5 alone with no latency gain, so it does not pay off.",
+}
 lines = []
 lines.append("## Results table")
 lines.append("")
@@ -96,8 +111,8 @@ for r in rows:
     acc_text = "%.2f" % (b["acc"] * 100)
     if "tree_share" in b:
         acc_text += " (%.0f%% by tree)" % (b["tree_share"] * 100)
-    lines.append("| %s | %s | %.2f | %d | %.3f | %.3f | %.3f | %.1f | TODO |" % (
-        label, acc_text, b["fidelity"] * 100, b["params"], b["size_mb"], b["p50_ms"], b["p95_ms"], b["peak_mem_mb"]))
+    lines.append("| %s | %s | %.2f | %d | %.3f | %.3f | %.3f | %.1f | %s |" % (
+        label, acc_text, b["fidelity"] * 100, b["params"], b["size_mb"], b["p50_ms"], b["p95_ms"], b["peak_mem_mb"], findings.get(r, "")))
 
 lines.append("")
 lines.append("## Optimizer comparison")
@@ -137,6 +152,17 @@ for v in metrics["stress"]:
 with open("results/RESULTS.md", "w") as f:
     f.write("\n".join(lines) + "\n")
 print("\n".join(lines))
+
+with open("README.md") as f:
+    readme = f.read()
+start = readme.find("<!-- RESULTS START -->")
+end = readme.find("<!-- RESULTS END -->")
+if start != -1 and end != -1:
+    tables = "\n".join(lines).replace("## ", "### ")
+    readme = readme[:start] + "<!-- RESULTS START -->\n\n" + tables + "\n\n" + readme[end:]
+    with open("README.md", "w") as f:
+        f.write(readme)
+    print("README tables updated")
 
 
 plt.figure(figsize=(7, 5))

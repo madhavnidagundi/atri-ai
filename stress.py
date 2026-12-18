@@ -4,6 +4,7 @@ import sys
 import json
 import time
 import shutil
+import socket
 import threading
 import subprocess
 import urllib.request
@@ -13,6 +14,7 @@ import numpy as np
 import psutil
 from PIL import Image
 
+PORT = 8000
 URL = "http://127.0.0.1:8000"
 LIMIT_MB = 512
 
@@ -52,7 +54,10 @@ def get_memory(target):
             return None
         return to_mb(out)
     try:
-        return target.memory_info().rss / (1024 * 1024)
+        total = target.memory_info().rss
+        for child in target.children(recursive=True):
+            total += child.memory_info().rss
+        return total / (1024 * 1024)
     except psutil.NoSuchProcess:
         return None
 
@@ -66,7 +71,7 @@ def sample_memory(target):
             memory_log.append([round(time.time() - start, 1), mem, phase])
             if not use_docker and mem > LIMIT_MB:
                 print("memory went over", LIMIT_MB, "MB, killing server (counted as OOM kill)")
-                target.kill()
+                stop_server(target)
                 oom_kills += 1
         time.sleep(1)
 
@@ -74,7 +79,7 @@ def sample_memory(target):
 def send_image(png):
     req = urllib.request.Request(URL + "/predict", data=png, headers={"Content-Type": "image/png"})
     start = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=60) as r:
         r.read()
     return (time.perf_counter() - start) * 1000
 
@@ -94,7 +99,28 @@ def run_test(pngs, workers):
     return rps, p95
 
 
+def kill_old_servers():
+    for p in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            cmd = " ".join(p.info["cmdline"] or [])
+            if "serve:app" in cmd and p.pid != os.getpid():
+                print("killing old server process", p.pid)
+                p.kill()
+        except Exception:
+            pass
+    time.sleep(1)
+
+
+def get_free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
 def start_server(variant):
+    global PORT, URL
     models = os.path.abspath("models")
     if use_docker:
         container = "atri-serve-" + variant
@@ -104,16 +130,21 @@ def start_server(variant):
                  "uvicorn", "serve:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"])
         return container
 
+    kill_old_servers()
+    PORT = get_free_port()
+    URL = "http://127.0.0.1:" + str(PORT)
     env = os.environ.copy()
     env["VARIANT"] = variant
     env["MODEL_DIR"] = models
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "serve:app", "--host", "127.0.0.1",
-                               "--port", "8000", "--workers", "1", "--log-level", "warning"], env=env)
+                               "--port", str(PORT), "--workers", "1", "--log-level", "warning"], env=env)
     proc = psutil.Process(server.pid)
-    try:
-        proc.cpu_affinity([0])
-    except Exception:
-        pass
+    time.sleep(2)
+    for p in [proc] + proc.children(recursive=True):
+        try:
+            p.cpu_affinity([0])
+        except Exception:
+            pass
     return proc
 
 
@@ -131,13 +162,17 @@ def get_peak(target):
             return int(peak) / (1024 * 1024)
         return max([m[1] for m in memory_log])
 
+    peak = max([m[1] for m in memory_log])
     try:
-        info = target.memory_info()
-        if hasattr(info, "peak_wset"):
-            return info.peak_wset / (1024 * 1024)
+        total = 0
+        for p in [target] + target.children(recursive=True):
+            info = p.memory_info()
+            if hasattr(info, "peak_wset"):
+                total += info.peak_wset
+        peak = max(peak, total / (1024 * 1024))
     except psutil.NoSuchProcess:
         pass
-    return max([m[1] for m in memory_log])
+    return peak
 
 
 def stop_server(target):
@@ -145,6 +180,8 @@ def stop_server(target):
         run_cmd(["docker", "rm", "-f", target])
     else:
         try:
+            for child in target.children(recursive=True):
+                child.kill()
             target.kill()
         except psutil.NoSuchProcess:
             pass

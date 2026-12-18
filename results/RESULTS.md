@@ -2,18 +2,18 @@
 
 | Variant | Accuracy (%) | Fidelity (%) | Params | File size (MB) | p50 (ms) | p95 (ms) | Peak memory (MB) | Finding |
 |---|---|---|---|---|---|---|---|---|
-| V0 | 92.84 | 100.00 | 11173962 | 44.686 | 9.631 | 11.557 | 167.8 | TODO |
-| V1 | 92.94 | 99.45 | 11173962 | 11.291 | 2.573 | 3.147 | 115.0 | TODO |
-| V2 | 89.18 | 90.13 | 288746 | 1.157 | 0.597 | 0.680 | 98.9 | TODO |
-| V3 | 89.78 | 91.35 | 288746 | 1.157 | 0.596 | 0.689 | 98.6 | TODO |
-| V4 | 86.18 | 87.63 | 72954 | 0.294 | 0.182 | 0.202 | 97.7 | TODO |
-| V5 | 86.09 | 87.55 | 72730 | 0.081 | 0.123 | 0.136 | 98.0 | TODO |
-| T1 (depth 12) | 30.17 | 30.23 | 4589 | 0.662 | 0.039 | 0.043 | 163.3 | TODO |
-| T2 (depth 12) | 52.32 | 52.95 | 680473 | 3.436 | 4.451 | 6.384 | 172.3 | TODO |
-| T3 (depth 16) | 71.50 | 72.22 | 2781325 | 11.996 | 6.682 | 8.356 | 180.6 | TODO |
-| C1 tau=0.80 | 78.71 (17% by tree) | 80.06 | 77319 | 0.744 | 0.180 | 0.201 | 169.0 | TODO |
-| C1 tau=0.90 | 82.06 (9% by tree) | 83.45 | 77319 | 0.744 | 0.183 | 0.202 | 169.0 | TODO |
-| C1 tau=0.95 | 82.70 (7% by tree) | 84.11 | 77319 | 0.744 | 0.182 | 0.207 | 169.2 | TODO |
+| V0 | 92.84 | 100.00 | 11173962 | 44.686 | 9.631 | 11.557 | 167.8 | Best accuracy, but 44.7 MB and the slowest model, so it is far from the edge targets. |
+| V1 | 92.94 | 99.45 | 11173962 | 11.291 | 2.573 | 3.147 | 115.0 | Toolkit INT8 makes the teacher 4x smaller and 3.7x faster with no accuracy loss. |
+| V2 | 89.18 | 90.13 | 288746 | 1.157 | 0.597 | 0.680 | 98.9 | The fixed 0.29M student is 39x smaller and 17x faster than V0 but loses 3.66 pp. |
+| V3 | 89.78 | 91.35 | 288746 | 1.157 | 0.596 | 0.689 | 98.6 | Distillation adds 0.60 pp over labels-only training at the same size and speed. |
+| V4 | 86.18 | 87.63 | 72954 | 0.294 | 0.182 | 0.202 | 97.7 | Removing half of the filters cuts params 4x and latency 3.4x for a 3.6 pp drop. |
+| V5 | 86.09 | 87.55 | 72730 | 0.081 | 0.123 | 0.136 | 98.0 | My INT8 meets the size, latency and memory targets and costs only 0.09 pp vs V4. |
+| T1 (depth 12) | 30.17 | 30.23 | 4589 | 0.662 | 0.039 | 0.043 | 163.3 | The raw-pixel tree is the fastest model but only copies the teacher on 30% of images. |
+| T2 (depth 12) | 52.32 | 52.95 | 680473 | 3.436 | 4.451 | 6.384 | 172.3 | Layer2 features push the tree to 52%, but the prefix makes it slower and bigger than V5. |
+| T3 (depth 16) | 71.50 | 72.22 | 2781325 | 11.996 | 6.682 | 8.356 | 180.6 | Layer3 features reach 71.5%, still below V5 while being 148x bigger and 61x slower. |
+| C1 tau=0.80 | 78.71 (17% by tree) | 80.06 | 77319 | 0.744 | 0.180 | 0.201 | 169.0 | The tree answers 17% of images but its confident leaves are often wrong, so accuracy falls to 78.7%. |
+| C1 tau=0.90 | 82.06 (9% by tree) | 83.45 | 77319 | 0.744 | 0.183 | 0.202 | 169.0 | A stricter threshold sends fewer images to the tree (9%) and recovers accuracy to 82.1%. |
+| C1 tau=0.95 | 82.70 (7% by tree) | 84.11 | 77319 | 0.744 | 0.182 | 0.207 | 169.2 | Even at 0.95 the cascade is 3.4 pp below V5 alone with no latency gain, so it does not pay off. |
 
 ## Optimizer comparison
 
@@ -44,5 +44,5 @@
 
 | Variant | Seq req/s | 4 clients req/s | p95 (ms, 4 clients) | Peak memory (MB) | OOM kills |
 |---|---|---|---|---|---|
-| V0 | 56.8 | 90.0 | 52.7 | 4.3 | 0 |
-| V5 | 132.2 | 568.1 | 25.0 | 4.3 | 0 |
+| V0 | 39.4 | 86.7 | 55.5 | 190.0 | 0 |
+| V5 | 77.3 | 359.6 | 26.2 | 95.6 | 0 |
